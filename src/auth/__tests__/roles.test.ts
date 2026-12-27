@@ -36,8 +36,10 @@ describe("role access", () => {
     }
   });
 
-  it("does not expand viewer operational permissions", () => {
-    expect(canAccessResource("viewer", "bookings")).toBe(false);
+  it("allows viewers to read operational resources but not mutate them", () => {
+    expect(canAccessResource("viewer", "bookings")).toBe(true);
+    expect(canAccessResource("viewer", "units")).toBe(true);
+    expect(canAccessResource("viewer", "payments")).toBe(true);
     expect(canManageBookings("viewer")).toBe(false);
     expect(canManageOperations("viewer")).toBe(false);
     expect(canAccessPath("viewer", "/bookings/")).toBe(true);

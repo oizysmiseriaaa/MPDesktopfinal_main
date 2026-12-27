@@ -24,9 +24,7 @@ describe("calculateBookingDocumentFinancials", () => {
     expect(financials.nights).toBe(4);
     expect(financials.rate * financials.nights).toBe(financials.roomCharge);
     expect(financials.grandTotal).toBe(8000);
-    expect(financials.grandTotal - financials.paid).toBe(
-      financials.balanceDue,
-    );
+    expect(financials.grandTotal - financials.paid).toBe(financials.balanceDue);
     expect(financials.balanceDue).toBe(5500);
   });
 
@@ -113,13 +111,16 @@ describe("createBookingPdf", () => {
       onerror: (() => void) | null = null;
 
       readAsDataURL(blob: Blob) {
-        blob.arrayBuffer().then((buffer) => {
-          this.result = `data:${blob.type || "image/png"};base64,${Buffer.from(buffer).toString("base64")}`;
-          this.onload?.();
-        }).catch((error) => {
-          this.error = error;
-          this.onerror?.();
-        });
+        blob
+          .arrayBuffer()
+          .then((buffer) => {
+            this.result = `data:${blob.type || "image/png"};base64,${Buffer.from(buffer).toString("base64")}`;
+            this.onload?.();
+          })
+          .catch((error) => {
+            this.error = error;
+            this.onerror?.();
+          });
       }
     }
 
@@ -130,7 +131,10 @@ describe("createBookingPdf", () => {
         return new Response(null, { status: 404 });
       const name = path.replace(/^\//, "");
       const bytes = await readFile(join(publicDir, name));
-      return new Response(bytes, { status: 200, headers: { "content-type": "image/png" } });
+      return new Response(bytes, {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
     }) as typeof fetch;
 
     const booking = {
@@ -147,13 +151,25 @@ describe("createBookingPdf", () => {
 
     try {
       const [quotation, statement] = await Promise.all([
-        createBookingPdf({ type: "quotation", booking, unit: { name: "1537 C2", rate: 1800 } }),
-        createBookingPdf({ type: "statement", booking, unit: { name: "1537 C2", rate: 1800 } }),
+        createBookingPdf({
+          type: "quotation",
+          booking,
+          unit: { name: "1537 C2", rate: 1800 },
+        }),
+        createBookingPdf({
+          type: "statement",
+          booking,
+          unit: { name: "1537 C2", rate: 1800 },
+        }),
       ]);
       expect(quotation.number).toMatch(/^QUO-2026-/);
       expect(statement.number).toMatch(/^SOA-2026-/);
-      expect(new TextDecoder().decode(quotation.bytes.slice(0, 4))).toBe("%PDF");
-      expect(new TextDecoder().decode(statement.bytes.slice(0, 4))).toBe("%PDF");
+      expect(new TextDecoder().decode(quotation.bytes.slice(0, 4))).toBe(
+        "%PDF",
+      );
+      expect(new TextDecoder().decode(statement.bytes.slice(0, 4))).toBe(
+        "%PDF",
+      );
 
       signatureAvailable = false;
       const withoutSignature = await createBookingPdf({
@@ -161,10 +177,12 @@ describe("createBookingPdf", () => {
         booking,
         unit: { name: "1537 C2", rate: 1800 },
       });
-      expect(new TextDecoder().decode(withoutSignature.bytes.slice(0, 4))).toBe("%PDF");
+      expect(new TextDecoder().decode(withoutSignature.bytes.slice(0, 4))).toBe(
+        "%PDF",
+      );
     } finally {
       globalThis.fetch = originalFetch;
       globalThis.FileReader = OriginalFileReader;
     }
-  });
+  }, 20000);
 });

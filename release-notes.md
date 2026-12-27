@@ -1,38 +1,33 @@
-﻿# Manila Prime Manager v0.1.3
+# Manila Prime Manager v0.1.10
 
-## Release
+**Release date:** November 21, 2026
 
-This release includes the latest folder/export improvements and production fixes.
+**Status:** Candidate; not published
 
-### Included Installers
+## Improvements
 
-- Manila Prime Manager_0.1.3_x64_en-US.msi
-- Manila Prime Manager_0.1.3_x64-setup.exe
+- Refreshes API-backed data more promptly after writes, when returning to the app, and while the app is active.
+- Reduces eager route prefetching to improve navigation responsiveness.
+- Keeps the official unit order consistent in the calendar and units page.
+- Allows viewers to read supported operational pages while retaining staff/admin-only write access.
+- Uses Application Default Credentials in Cloud Functions when no explicit service account is configured and excludes local service-account files from deployment bundles.
+- Keeps public iCalendar feeds accessible to calendar providers while protecting management endpoints.
 
-## SHA-256 Checksums
+## Bug fixes
 
-### MSI
+- Prevents display-only `official-*` calendar placeholders from being selected or submitted as booking unit IDs.
+- Rejects missing and synthetic unit IDs before attempting a Firestore booking write.
+- Preserves booking unit names and actual stay dates in guest authorization PDFs, restores the house rules and guest-handling policy, and tolerates a missing optional signature image.
+- Aligns the root Zod dependency with Genkit's Zod 3 dependency range.
 
-0EC470BF68C82F04B84D51A686157B6FCEF4851EB9D13A5AE4984F7F9F2CBBF7
+## Distribution
 
-### NSIS
+- Windows x64 NSIS installer: `Manila Prime Manager_0.1.10_x64-setup.exe`
+- Tauri updater signature: `Manila Prime Manager_0.1.10_x64-setup.exe.sig`
+- SHA-256: to be filled after the final signed artifact is built and verified.
 
-C5B99C2915BB356EC98C6BFA3B90AD9FB2926D04671F69A8FFFE36AED8B90F2B
+## Known limitations
 
-## Verification
-
-- TypeScript: PASS
-- ESLint: PASS
-- Automated tests: 121/121 PASS
-- Production build: PASS
-- Tauri release build: PASS
-- MSI packaging: PASS
-- NSIS packaging: PASS
-- Export folder verification: PASS
-- Regression audit: PASS
-
-## Release Scope
-
-This release contains the verified Windows desktop installers for Manila Prime Manager.
-
-v0.1.2 remains unchanged.
+- Live Firebase authentication, Firestore CRUD, booking persistence, and dashboard refresh have not been verified against a staging project.
+- The installer has not been installed and tested in an isolated Windows environment.
+- The GitHub CLI credential is invalid in the current environment; no tag push or release publication has occurred.

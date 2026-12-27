@@ -592,7 +592,8 @@ function getBaseUrl(req) {
   return `${protocol}://${host}`;
 }
 function getDirectCalendarUrl(req, unitId) {
-  return `${getBaseUrl(req)}/ical/${encodeURIComponent(unitId)}.ics`;
+  const functionName = String(process.env.FUNCTION_TARGET || "api").trim();
+  return `${getBaseUrl(req)}/${functionName}/ical/${encodeURIComponent(unitId)}.ics`;
 }
 function sanitizeCalendars(input) {
   const calendars = input?.calendars ?? {};

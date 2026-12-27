@@ -37,7 +37,7 @@ describe("createGuestAuthorizationPdf", () => {
     ).not.toContain("Guest-Authorization-Renee-Dela-Cruz");
   });
 
-  it("creates a single-page guest authorization form PDF using booking data", async () => {
+  it("creates a complete guest authorization form using booking data", async () => {
     const originalFetch = globalThis.fetch;
     const OriginalFileReader = globalThis.FileReader;
 
@@ -91,6 +91,53 @@ describe("createGuestAuthorizationPdf", () => {
       expect(result.bytes.length).toBeGreaterThan(0);
       expect(new TextDecoder().decode(result.bytes.slice(0, 4))).toBe("%PDF");
       expect(result.fileName).toContain("Guest-Authorization");
+      const pdfContent = Buffer.from(result.bytes).toString("latin1");
+      expect(pdfContent).toContain("Unit A-201");
+      expect(pdfContent).toContain("September 15, 2026");
+      expect(pdfContent).toContain("September 18, 2026");
+      expect(pdfContent).toContain("HOUSE RULES AND REGULATIONS:");
+      expect(pdfContent).toContain("GUEST HANDLING POLICY AND PROCEDURE:");
+      expect(pdfContent).not.toContain("September 12");
+    } finally {
+      globalThis.fetch = originalFetch;
+      globalThis.FileReader = OriginalFileReader;
+    }
+  });
+
+  it("creates the form when the optional signature image is unavailable", async () => {
+    const originalFetch = globalThis.fetch;
+    const OriginalFileReader = globalThis.FileReader;
+
+    class TestFileReader {
+      result: string | null = null;
+      error: Error | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      readAsDataURL(blob: Blob) {
+        blob.arrayBuffer().then((buffer) => {
+          this.result = `data:image/png;base64,${Buffer.from(buffer).toString("base64")}`;
+          this.onload?.();
+        });
+      }
+    }
+
+    globalThis.FileReader = TestFileReader as unknown as typeof FileReader;
+    globalThis.fetch = (async (source: string | URL | Request) => {
+      if (String(source).endsWith("/rep_sig.png")) return new Response(null, { status: 404 });
+      const bytes = await readFile(join(process.cwd(), "public", "shore.png"));
+      return new Response(bytes, {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const result = await createGuestAuthorizationPdf({
+        booking: { guestName: "Renee Dela Cruz", checkinDate: "2026-09-15" },
+      });
+
+      expect(new TextDecoder().decode(result.bytes.slice(0, 4))).toBe("%PDF");
     } finally {
       globalThis.fetch = originalFetch;
       globalThis.FileReader = OriginalFileReader;

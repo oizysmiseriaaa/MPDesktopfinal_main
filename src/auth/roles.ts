@@ -2,6 +2,17 @@ export type AppRole = "admin" | "staff" | "viewer";
 
 const ADMIN_ONLY_PREFIXES = ["/settings/"];
 const STAFF_AND_ADMIN_PREFIXES = ["/analytics/"];
+const READABLE_RESOURCES = [
+  "units",
+  "bookings",
+  "expenses",
+  "booking-payments",
+  "payments",
+  "security-deposits",
+  "reminders",
+  "agents",
+  "investors",
+];
 
 export function normalizeRole(role: unknown): AppRole {
   const value = String(role || "")
@@ -46,10 +57,10 @@ export function canAccessResource(
   resource: string,
 ): boolean {
   const role = normalizeRole(roleInput);
-
   if (role === "admin" || role === "staff") return true;
-
-  return false;
+  // Viewers can read app resources, while writes remain limited by
+  // canManageOperations and the Cloud Function role middleware.
+  return READABLE_RESOURCES.includes(resource);
 }
 
 export function canManageBookings(roleInput: unknown): boolean {

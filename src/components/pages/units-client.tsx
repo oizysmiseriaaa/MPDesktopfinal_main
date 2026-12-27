@@ -41,6 +41,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useUserRole } from "@/hooks/use-user-role";
 import { canManageOperations } from "@/auth/roles";
+import { sortUnitsByRequestedOrder } from "@/lib/official-units";
 
 export default function UnitsClient() {
   const { user } = useUser();
@@ -289,6 +290,11 @@ export default function UnitsClient() {
     }
   };
 
+  const orderedUnits = useMemo(
+    () => sortUnitsByRequestedOrder(units as any[]),
+    [units],
+  );
+
   if (loading)
     return (
       <div className="flex flex-col items-center justify-center min-h-[40vh] gap-4">
@@ -318,7 +324,7 @@ export default function UnitsClient() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {units.map((unit) => {
+        {orderedUnits.map((unit) => {
           const isBooked = bookings.some(
             (b) =>
               String(b.unitId || b.unit_id) === String(unit.id) &&

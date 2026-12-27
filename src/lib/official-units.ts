@@ -17,23 +17,23 @@ export type OfficialUnitSeed = {
 
 export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
   {
-    name: "438 B",
-    unitNumber: "438 B",
-    type: "1 Bedroom",
-    capacity: 2,
-    maxOccupancy: 2,
-    baseOccupancy: 2,
-    rate: 0,
-    extraGuestFee: 0,
-    source: "official",
-  },
-  {
     name: "447 B",
     unitNumber: "447 B",
     type: "2 Bedroom",
     capacity: 4,
     maxOccupancy: 4,
     baseOccupancy: 4,
+    rate: 0,
+    extraGuestFee: 0,
+    source: "official",
+  },
+  {
+    name: "438 B",
+    unitNumber: "438 B",
+    type: "1 Bedroom",
+    capacity: 2,
+    maxOccupancy: 2,
+    baseOccupancy: 2,
     rate: 0,
     extraGuestFee: 0,
     source: "official",
@@ -49,7 +49,17 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     extraGuestFee: 0,
     source: "official",
   },
-
+  {
+    name: "1550 B",
+    unitNumber: "1550 B",
+    type: "Studio",
+    capacity: 2,
+    maxOccupancy: 2,
+    baseOccupancy: 2,
+    rate: 0,
+    extraGuestFee: 0,
+    source: "official",
+  },
   {
     name: "1586 C2",
     unitNumber: "1586 C2",
@@ -160,7 +170,28 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     extraGuestFee: 0,
     source: "official",
   },
-
+  {
+    name: "595 C2",
+    unitNumber: "595 C2",
+    type: "Unit",
+    capacity: 2,
+    maxOccupancy: 2,
+    baseOccupancy: 2,
+    rate: 0,
+    extraGuestFee: 0,
+    source: "official",
+  },
+  {
+    name: "908 D",
+    unitNumber: "908 D",
+    type: "Unit",
+    capacity: 2,
+    maxOccupancy: 2,
+    baseOccupancy: 2,
+    rate: 0,
+    extraGuestFee: 0,
+    source: "official",
+  },
   {
     name: "953 D",
     unitNumber: "953 D",
@@ -184,20 +215,8 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     source: "official",
   },
   {
-    name: "908 D",
-    unitNumber: "908 D",
-    type: "Unit",
-    capacity: 2,
-    maxOccupancy: 2,
-    baseOccupancy: 2,
-    rate: 0,
-    extraGuestFee: 0,
-    source: "official",
-  },
-
-  {
-    name: "S3T1-372",
-    unitNumber: "S3T1-372",
+    name: "S2T2 - 516",
+    unitNumber: "S2T2 - 516",
     type: "Unit",
     capacity: 2,
     maxOccupancy: 2,
@@ -207,8 +226,8 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     source: "official",
   },
   {
-    name: "S3T1-525",
-    unitNumber: "S3T1-525",
+    name: "S2T3 - 1821",
+    unitNumber: "S2T3 - 1821",
     type: "Unit",
     capacity: 2,
     maxOccupancy: 2,
@@ -218,8 +237,8 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     source: "official",
   },
   {
-    name: "S3T1-855",
-    unitNumber: "S3T1-855",
+    name: "S3T1 - 372",
+    unitNumber: "S3T1 - 372",
     type: "Unit",
     capacity: 2,
     maxOccupancy: 2,
@@ -228,10 +247,31 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     extraGuestFee: 0,
     source: "official",
   },
-
   {
-    name: "Parking 109-A",
-    unitNumber: "Parking 109-A",
+    name: "S3T1 - 525",
+    unitNumber: "S3T1 - 525",
+    type: "Unit",
+    capacity: 2,
+    maxOccupancy: 2,
+    baseOccupancy: 2,
+    rate: 0,
+    extraGuestFee: 0,
+    source: "official",
+  },
+  {
+    name: "S3T1 - 855",
+    unitNumber: "S3T1 - 855",
+    type: "Unit",
+    capacity: 2,
+    maxOccupancy: 2,
+    baseOccupancy: 2,
+    rate: 0,
+    extraGuestFee: 0,
+    source: "official",
+  },
+  {
+    name: "PARKING 109-A",
+    unitNumber: "PARKING 109-A",
     type: "Parking",
     capacity: 1,
     maxOccupancy: 1,
@@ -241,8 +281,8 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     source: "official",
   },
   {
-    name: "Parking 109-B",
-    unitNumber: "Parking 109-B",
+    name: "PARKING 109-B",
+    unitNumber: "PARKING 109-B",
     type: "Parking",
     capacity: 1,
     maxOccupancy: 1,
@@ -252,8 +292,8 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     source: "official",
   },
   {
-    name: "Parking 762",
-    unitNumber: "Parking 762",
+    name: "PARKING 762 (Basement)",
+    unitNumber: "PARKING 762 (Basement)",
     type: "Parking",
     capacity: 1,
     maxOccupancy: 1,
@@ -263,6 +303,54 @@ export const OFFICIAL_UNITS: OfficialUnitSeed[] = [
     source: "official",
   },
 ];
+
+export const REQUESTED_UNIT_ORDER = OFFICIAL_UNITS.map((unit) =>
+  String(unit.name || unit.unitNumber || ""),
+);
+
+export function getUnitKeyVariants(value?: string | null) {
+  const compact = normalizeUnitKey(value);
+  const variants = new Set([compact]);
+
+  if (/^[a-z]\d+/.test(compact)) {
+    variants.add(compact.replace(/^([a-z])(\d+)/, "$2$1"));
+  }
+
+  if (/^\d+[a-z]$/.test(compact)) {
+    variants.add(compact.replace(/^(\d+)([a-z])$/, "$2$1"));
+  }
+
+  return [...variants];
+}
+
+export function getRequestedUnitOrderIndex(value?: string | null) {
+  if (!value) return undefined;
+  const keys = new Set(getUnitKeyVariants(value));
+  const index = REQUESTED_UNIT_ORDER.findIndex((name) =>
+    getUnitKeyVariants(name).some((variant) => keys.has(variant)),
+  );
+  return index >= 0 ? index : undefined;
+}
+
+export function sortUnitsByRequestedOrder<
+  T extends { name?: string; unitNumber?: string; id?: string },
+>(units: T[] = []) {
+  return [...units].sort((left, right) => {
+    const leftKey = String(left?.unitNumber || left?.name || left?.id || "");
+    const rightKey = String(
+      right?.unitNumber || right?.name || right?.id || "",
+    );
+    const leftIndex = getRequestedUnitOrderIndex(leftKey);
+    const rightIndex = getRequestedUnitOrderIndex(rightKey);
+
+    if (leftIndex !== undefined && rightIndex !== undefined) {
+      return leftIndex - rightIndex;
+    }
+    if (leftIndex !== undefined) return -1;
+    if (rightIndex !== undefined) return 1;
+    return leftKey.localeCompare(rightKey);
+  });
+}
 
 export function normalizeUnitKey(value?: string | null) {
   return String(value || "")
@@ -316,11 +404,5 @@ export function mergeOfficialUnits(
     });
   });
 
-  return merged.sort((left, right) => {
-    const leftLabel = String(left?.unitNumber || left?.name || left?.id || "");
-    const rightLabel = String(
-      right?.unitNumber || right?.name || right?.id || "",
-    );
-    return leftLabel.localeCompare(rightLabel);
-  });
+  return sortUnitsByRequestedOrder(merged);
 }

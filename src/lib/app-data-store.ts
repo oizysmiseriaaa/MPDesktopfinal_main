@@ -32,7 +32,9 @@ type FlagMap = Partial<Record<ResourceName, boolean>>;
 type ErrorMap = Partial<Record<ResourceName, string | null>>;
 type SourceMap = Partial<Record<ResourceName, "firestore" | "api">>;
 
-const TTL_MS = 5 * 60_000;
+const TTL_MS = 30_000;
+const API_REVALIDATE_INTERVAL_MS = 30_000;
+const lastApiRevalidationAt = new Map<ResourceName, number>();
 
 const RESOURCE_CONFIG: Record<
   ResourceName,
@@ -90,6 +92,7 @@ function resetRealtimeStateForUser(userId: string | null) {
   realtimeUnsubscribers.clear();
   listenerOwnerId = userId;
   activeResources.clear();
+  lastApiRevalidationAt.clear();
   useAppDataStore.setState({
     data: {},
     loading: {},
@@ -302,7 +305,7 @@ export const useAppDataStore = create<StoreState>((set, get) => ({
 
         try {
           if (force) {
-            const apiData = await apiClient.get<any[]>(
+            const apiData = await apiClient.getFresh<any[]>(
               RESOURCE_CONFIG[resource].endpoint,
               ctx.auth ?? undefined,
             );
@@ -462,6 +465,7 @@ export function useAppResources(
   const loadingMap = useAppDataStore((s) => s.loading);
   const backgroundLoadingMap = useAppDataStore((s) => s.backgroundLoading);
   const errorMap = useAppDataStore((s) => s.errors);
+  const preloadOnly = Boolean(options?.preloadOnly);
 
   const resourceSignature = resources.join("|");
 
@@ -484,6 +488,42 @@ export function useAppResources(
     if (!user || resourceList.length === 0) return;
     ensureResources(resourceList, { auth, firestore, userId: user.uid });
   }, [user?.uid, auth, firestore, key, ensureResources, resourceList]);
+
+  useEffect(() => {
+    if (preloadOnly || !user || resourceList.length === 0) return;
+    const revalidateApiResources = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      const state = useAppDataStore.getState();
+      const staleApiResources = resourceList.filter((resource) => {
+        const lastChecked = lastApiRevalidationAt.get(resource) || 0;
+        return (
+          state.source[resource] === "api" &&
+          now - lastChecked >= API_REVALIDATE_INTERVAL_MS
+        );
+      });
+      if (staleApiResources.length === 0) return;
+      staleApiResources.forEach((resource) =>
+        lastApiRevalidationAt.set(resource, now),
+      );
+      void ensureResources(
+        staleApiResources,
+        { auth, firestore, userId: user.uid },
+        true,
+      );
+    };
+
+    window.addEventListener("focus", revalidateApiResources);
+    document.addEventListener("visibilitychange", revalidateApiResources);
+    window.addEventListener("online", revalidateApiResources);
+    const interval = window.setInterval(revalidateApiResources, 30_000);
+    return () => {
+      window.removeEventListener("focus", revalidateApiResources);
+      document.removeEventListener("visibilitychange", revalidateApiResources);
+      window.removeEventListener("online", revalidateApiResources);
+      window.clearInterval(interval);
+    };
+  }, [preloadOnly, user?.uid, auth, firestore, key, ensureResources, resourceList]);
 
   const previousResourceList = useRef<ResourceName[]>([]);
   useEffect(() => {

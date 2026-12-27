@@ -59,16 +59,18 @@ function resolveServiceAccount() {
     const raw = fs.readFileSync(candidatePath, "utf8");
     return { account: JSON.parse(raw), source: `file:${candidatePath}` };
   }
-  throw new Error(
-    "No Firebase service account credential is available. Configure SERVICE_ACCOUNT_KEY or point GOOGLE_SHEETS_SERVICE_ACCOUNT_FILE to a local service-account JSON file.",
-  );
+  // Cloud Functions should use the runtime's Application Default Credentials.
+  // Local development can continue using an explicitly configured key file.
+  return { account: null, source: "Application Default Credentials" };
 }
 function getFirebaseAdmin() {
   if (!adminApp) {
     const { account, source } = resolveServiceAccount();
-    adminApp = firebase_admin_1.default.initializeApp({
-      credential: firebase_admin_1.default.credential.cert(account),
-    });
+    adminApp = firebase_admin_1.default.initializeApp(
+      account
+        ? { credential: firebase_admin_1.default.credential.cert(account) }
+        : {},
+    );
     console.log(`Firebase Admin initialized with ${source}.`);
   }
   return {

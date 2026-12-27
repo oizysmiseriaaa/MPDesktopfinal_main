@@ -93,7 +93,13 @@ exports.bookingsRouter.post(
         ...(newBooking.securityDepositReceipt || {}),
         status: depositStatus,
       };
-      const unitRef = adminDb.collection("units").doc(newBooking.unitId);
+      const unitId = String(newBooking.unitId || "").trim();
+      if (!unitId || unitId.toLowerCase().startsWith("official-")) {
+        return res.status(400).json({
+          error: "A valid saved unit ID is required to create a booking.",
+        });
+      }
+      const unitRef = adminDb.collection("units").doc(unitId);
       const unitSnap = await unitRef.get();
       if (!unitSnap.exists) {
         return res

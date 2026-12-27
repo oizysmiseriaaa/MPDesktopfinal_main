@@ -4,12 +4,6 @@ const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: true,
   outputFileTracingRoot: __dirname,
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   images: {
     unoptimized: true, // Required for Tauri static export
     remotePatterns: [

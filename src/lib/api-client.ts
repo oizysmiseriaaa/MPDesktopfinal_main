@@ -16,7 +16,7 @@ const getBaseUrl = () => {
 
 const API_BASE_URL = getBaseUrl();
 const REQUEST_TIMEOUT_MS = 15_000; // Increased slightly for desktop latency
-const GET_CACHE_TTL_MS = 45_000;
+const GET_CACHE_TTL_MS = 30_000;
 const TOKEN_CACHE_TTL_MS = 55_000;
 
 // --- Caches and helpers ---
@@ -77,6 +77,10 @@ async function getAuthToken(auth?: Auth) {
 
 function invalidateCache(path: string) {
   try {
+    // A successful write can make any cached list response stale. The store
+    // refreshes affected resources after writes, so drop the API response cache
+    // as well to prevent that refresh from returning the old list.
+    clearGetCache();
     const lowerPath = path.toLowerCase();
     const invalidList: any[] = [];
     if (
@@ -111,8 +115,9 @@ async function fetchFromApi<T>(
   const method = (options.method || "GET").toUpperCase();
   const requestKey = getRequestKey(path, options, auth?.currentUser?.uid);
   const requestGeneration = cacheGeneration;
+  const bypassGetCache = method === "GET" && options.cache === "no-store";
 
-  if (method === "GET") {
+  if (method === "GET" && !bypassGetCache) {
     const cached = getCache.get(requestKey);
     if (cached && cached.expiresAt > Date.now()) {
       return Promise.resolve(cached.data as T);
@@ -173,7 +178,7 @@ async function fetchFromApi<T>(
         return null as unknown as T;
       }
       const data = (await response.json()) as T;
-      if (method === "GET") {
+      if (method === "GET" && !bypassGetCache) {
         if (requestGeneration === cacheGeneration) {
           getCache.set(requestKey, {
             data,
@@ -209,6 +214,8 @@ async function fetchFromApi<T>(
 export const apiClient = {
   get: <T>(path: string, auth?: Auth) =>
     fetchFromApi<T>(path, { method: "GET" }, auth),
+  getFresh: <T>(path: string, auth?: Auth) =>
+    fetchFromApi<T>(path, { method: "GET", cache: "no-store" }, auth),
   post: <T>(path: string, data: unknown, auth?: Auth) =>
     fetchFromApi<T>(path, { method: "POST", body: JSON.stringify(data) }, auth),
   put: <T>(path: string, data: unknown, auth?: Auth) =>

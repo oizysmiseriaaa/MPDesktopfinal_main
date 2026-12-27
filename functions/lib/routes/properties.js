@@ -67,7 +67,15 @@ const ical_generator_1 = __importStar(require("ical-generator"));
 const route_helpers_1 = require("../lib/route-helpers");
 // ponytail: Group properties, units, expenses, receipt settings, and iCal outputs together.
 exports.propertiesRouter = express_1.default.Router();
-exports.propertiesRouter.use(route_helpers_1.authenticate);
+exports.propertiesRouter.use((req, res, next) => {
+  // Calendar providers fetch the public iCal feed without Firebase tokens.
+  // Management endpoints remain authenticated and staff/admin write-gated.
+  if (req.method === "GET" && req.path.startsWith("/ical/")) {
+    next();
+    return;
+  }
+  return (0, route_helpers_1.authenticate)(req, res, next);
+});
 exports.propertiesRouter.use((req, res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     next();

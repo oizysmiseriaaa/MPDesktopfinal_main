@@ -66,38 +66,6 @@ export function SidebarNav() {
     setPendingHref(null);
   }, [normalizedPathname]);
 
-  React.useEffect(() => {
-    const idleWindow = window as Window & {
-      requestIdleCallback?: (
-        cb: () => void,
-        options?: { timeout: number },
-      ) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-
-    const prefetchAll = () => {
-      for (const item of navItems) {
-        try {
-          router.prefetch(item.href);
-        } catch {
-          // Ignore prefetch errors in desktop webviews.
-        }
-      }
-
-      try {
-        router.prefetch("/settings/");
-      } catch {}
-    };
-
-    if (typeof idleWindow.requestIdleCallback === "function") {
-      const id = idleWindow.requestIdleCallback(prefetchAll, { timeout: 1000 });
-      return () => idleWindow.cancelIdleCallback?.(id);
-    }
-
-    const timeout = window.setTimeout(prefetchAll, 250);
-    return () => window.clearTimeout(timeout);
-  }, [router]);
-
   const handleLogout = async () => {
     await signOut(auth);
     router.push("/login/");

@@ -23,6 +23,17 @@ const imageData = async (source: string) => {
   });
 };
 
+// The scanned representative signature is a visual enhancement, not a
+// requirement for creating the authorization form. Releases may not include
+// that optional local asset, so never fail the whole document in that case.
+const optionalImageData = async (source: string) => {
+  try {
+    return await imageData(source);
+  } catch {
+    return null;
+  }
+};
+
 const safeName = (value: string) =>
   value
     .replace(/[^a-z0-9]+/gi, "-")
@@ -254,69 +265,177 @@ const drawMixedWeightedParagraph = ({
   return { height: Math.max(lines.length * lineHeight, lineHeight), lines };
 };
 
+const getGuestTableRows = (booking: any, guestName: string) => {
+  const rawGuestNames = Array.isArray(booking?.guestNames)
+    ? booking.guestNames
+    : Array.isArray(booking?.guests)
+      ? booking.guests.map((guest: any) =>
+          typeof guest === "string"
+            ? guest
+            : `${guest?.guestFirstName || ""} ${guest?.guestLastName || ""}`.trim() ||
+              guest?.name ||
+              guest?.guestName ||
+              "Guest",
+        )
+      : [];
+
+  const names =
+    rawGuestNames.length > 0 ? rawGuestNames : [guestName || "Guest"];
+
+  const unitName =
+    booking?.unitName ||
+    booking?.unitNumber ||
+    booking?.unit ||
+    "Authorized Unit";
+
+  return names.map((name: any) => ({
+    name: String(name || "Guest").trim() || "Guest",
+    unit: String(unitName || "Authorized Unit").trim() || "Authorized Unit",
+    notes: "Guest",
+  }));
+};
+
+const formatAuthorizationDate = (value?: string | Date) => {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+};
+
+const formatAuthorizationDateRange = (
+  checkin?: string | Date,
+  checkout?: string | Date,
+) => {
+  const start = checkin ? new Date(String(checkin)) : null;
+  const end = checkout ? new Date(String(checkout)) : null;
+  if (!start || Number.isNaN(start.getTime())) return "";
+  const startText = formatAuthorizationDate(start);
+  if (!end || Number.isNaN(end.getTime())) return startText;
+  const endText = formatAuthorizationDate(end);
+  return `${startText.replace(/,?\s*\d{4}$/, "")}${endText.includes(startText.split(", ")[1] || "") ? "" : ""}`;
+};
+
 const drawGuestTable = ({
   pdf,
   x,
   y,
   width,
-  guestName,
+  rows,
 }: {
   pdf: jsPDF;
   x: number;
   y: number;
   width: number;
-  guestName: string;
+  rows: Array<{ name: string; notes: string; signature?: string }>;
 }) => {
-  const headerHeight = 24;
-  const rowHeight = 34;
-  const totalHeight = headerHeight + rowHeight * 3;
-  const columnRatios = [0.25, 0.25, 0.25, 0.25];
-  const colPositions = [
-    x,
-    x + width * columnRatios[0],
-    x + width * (columnRatios[0] + columnRatios[1]),
-    x + width * (columnRatios[0] + columnRatios[1] + columnRatios[2]),
-  ];
+  const headerHeight = 14;
+  const rowHeight = 12;
+  const visibleRows = Math.max(rows.length, 3);
+  const totalHeight = headerHeight + rowHeight * visibleRows;
+  const colWidths = [width * 0.28, width * 0.24, width * 0.25, width * 0.23];
+  const colPositions = [x, x + colWidths[0], x + colWidths[0] + colWidths[1]];
+  colPositions.push(x + colWidths[0] + colWidths[1] + colWidths[2]);
 
-  pdf.setDrawColor(120, 120, 120);
+  pdf.setDrawColor(90, 90, 90);
   pdf.setFillColor(255, 255, 255);
   pdf.rect(x, y, width, totalHeight, "S");
+  pdf.rect(x, y, width, headerHeight, "F");
 
   pdf.line(x, y + headerHeight, x + width, y + headerHeight);
-  pdf.line(
-    x,
-    y + headerHeight + rowHeight,
-    x + width,
-    y + headerHeight + rowHeight,
-  );
-  pdf.line(
-    x,
-    y + headerHeight + rowHeight * 2,
-    x + width,
-    y + headerHeight + rowHeight * 2,
+  colPositions.slice(1).forEach((position) =>
+    pdf.line(position, y, position, y + totalHeight),
   );
 
-  pdf.line(colPositions[1], y, colPositions[1], y + totalHeight);
-  pdf.line(colPositions[2], y, colPositions[2], y + totalHeight);
-  pdf.line(colPositions[3], y, colPositions[3], y + totalHeight);
-
+  pdf.setTextColor(0, 0, 0);
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(9);
-  pdf.text("Name of Guest(s)", x + 8, y + 16);
-  pdf.text("Signature of Guest(s)", colPositions[1] + 8, y + 16);
-  pdf.text("Proof of Identification", colPositions[2] + 8, y + 16);
-  pdf.text("Relationship with Unit", colPositions[3] + 8, y + 12);
-  pdf.text("Owner", colPositions[3] + 38, y + 22);
+  pdf.setFontSize(7.2);
+  pdf.text("Name of Guest(s)", x + 2, y + 8);
+  pdf.text("Signature", colPositions[1] + 2, y + 8);
+  pdf.text(["Proof of", "Identification"], colPositions[2] + 2, y + 6);
+  pdf.text(["Relationship with", "Unit Owner"], colPositions[3] + 2, y + 6);
 
-  const nameCellWidth = colPositions[1] - x - 10;
-  const guestLines = wrapText(pdf, guestName || "Guest", nameCellWidth);
-  const guestLineArray = Array.isArray(guestLines) ? guestLines : [guestLines];
   pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(10);
-  const guestTextY = y + headerHeight + 18;
-  pdf.text(guestLineArray, x + 8, guestTextY);
+  pdf.setFontSize(7.4);
+  Array.from({ length: visibleRows }).forEach((_, index) => {
+    const row = rows[index] || { name: "", notes: "", signature: "" };
+    const rowY = y + headerHeight + index * rowHeight + 7.5;
+    const nameLines = wrapText(pdf, row.name || "", colWidths[0] - 4);
+    const nameLine = Array.isArray(nameLines) ? nameLines[0] : nameLines;
+
+    pdf.text(String(nameLine || ""), x + 2, rowY);
+    pdf.text("", colPositions[1] + 2, rowY);
+    pdf.text("", colPositions[2] + 2, rowY);
+    pdf.text(String(row.notes || ""), colPositions[3] + 2, rowY);
+    pdf.line(
+      x,
+      y + headerHeight + (index + 1) * rowHeight,
+      x + width,
+      y + headerHeight + (index + 1) * rowHeight,
+    );
+  });
 
   return totalHeight;
+};
+
+const drawPolicySection = ({
+  pdf,
+  title,
+  rules,
+  x,
+  y,
+  width,
+  pageHeight,
+  bottomMargin,
+  topMargin,
+}: {
+  pdf: jsPDF;
+  title: string;
+  rules: string[];
+  x: number;
+  y: number;
+  width: number;
+  pageHeight: number;
+  bottomMargin: number;
+  topMargin: number;
+}) => {
+  let currentY = y;
+  const drawHeading = (continued = false) => {
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(10.5);
+    pdf.setTextColor(0, 0, 0);
+    pdf.text(continued ? `${title} (continued)` : title, x, currentY);
+    pdf.setDrawColor(18, 64, 106);
+    pdf.line(x, currentY + 1.5, x + width, currentY + 1.5);
+    currentY += 7;
+  };
+
+  if (currentY + 8 > pageHeight - bottomMargin) {
+    pdf.addPage();
+    currentY = topMargin;
+  }
+  drawHeading();
+  for (const rule of rules) {
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8.2);
+    const wrapped = wrapText(pdf, rule, width - 5);
+    const lines = Array.isArray(wrapped) ? wrapped : [wrapped];
+    const lineHeight = 3.8;
+    const neededHeight = Math.max(lines.length, 1) * lineHeight + 1.5;
+    if (currentY + neededHeight > pageHeight - bottomMargin) {
+      pdf.addPage();
+      currentY = topMargin;
+      drawHeading(true);
+    }
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8.2);
+    pdf.text(lines, x + 3, currentY);
+    currentY += neededHeight;
+  }
+  return currentY;
 };
 
 const drawDateAndSignatureSection = async ({
@@ -326,24 +445,21 @@ const drawDateAndSignatureSection = async ({
   width,
   dateParts,
   signatureImage,
+  signerName,
 }: {
   pdf: jsPDF;
   x: number;
   y: number;
   width: number;
   dateParts: { day: string; month: string; year: string };
-  signatureImage: string;
+  signatureImage: string | null;
+  signerName?: string;
 }) => {
-  const leftColWidth = 260;
-  const rightColX = x + leftColWidth + 22;
-  const rightColWidth = width - leftColWidth - 22;
-  const blockHeight = 74;
-
-  const dateArea = { x, y, width: leftColWidth, height: blockHeight };
+  const blockHeight = 58;
   const sigBox = {
-    x: rightColX,
-    y,
-    width: rightColWidth,
+    x: x + width * 0.56,
+    y: y + 6,
+    width: width * 0.38,
     height: blockHeight,
   };
 
@@ -352,41 +468,61 @@ const drawDateAndSignatureSection = async ({
   const yearText = dateParts.year ? String(dateParts.year).slice(-2) : "__";
   const dateText = `${dayText} day of ${monthText}, 20${yearText}`;
 
+  pdf.setTextColor(0, 0, 0);
   pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9.5);
-  pdf.text(`Given this ${dateText}`, dateArea.x, dateArea.y + 16);
+  pdf.setFontSize(10.2);
+  pdf.text(`Given this ${dateText}`, x, y + 12);
 
-  const img = await imageData(signatureImage);
-  const signatureImageWidth = 160;
-  const signatureImageHeight = 32;
-  const imageX = sigBox.x + (sigBox.width - signatureImageWidth) / 2;
-  const imageY = sigBox.y + 2;
+  if (signatureImage) {
+    const signatureImageWidth = Math.min(sigBox.width * 0.75, 66);
+    const signatureImageHeight = 20;
+    const imageX = sigBox.x + (sigBox.width - signatureImageWidth) / 2;
+    const imageY = sigBox.y + 8;
 
-  pdf.addImage(
-    img,
-    "PNG",
-    imageX,
-    imageY,
-    signatureImageWidth,
-    signatureImageHeight,
-  );
+    // Do not let an invalid optional local signature block the PDF. This can
+    // happen if an older release returns a fallback page for a missing asset.
+    try {
+      pdf.addImage(
+        signatureImage,
+        "PNG",
+        imageX,
+        imageY,
+        signatureImageWidth,
+        signatureImageHeight,
+      );
+    } catch {
+      // The printed representative name and signature line remain in place.
+    }
+  }
 
-  pdf.setDrawColor(120, 120, 120);
-  pdf.line(
-    sigBox.x + 10,
-    sigBox.y + 40,
-    sigBox.x + sigBox.width - 10,
-    sigBox.y + 40,
-  );
+  const nameText = (signerName || "REY ARJAY ROJO PATIAG").toUpperCase();
+  const nameWidth = pdf.getTextWidth(nameText);
+  const lineLeft = sigBox.x + (sigBox.width - nameWidth) / 2 - 10;
+  const lineRight = sigBox.x + (sigBox.width + nameWidth) / 2 + 10;
+
+  pdf.setDrawColor(90, 90, 90);
+  pdf.line(lineLeft, sigBox.y + 33, lineRight, sigBox.y + 33);
 
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(8.2);
-  const labelText =
-    "Signature over Printed Name of\nUnit owner or Authorized Representative (with SPA)";
-  const labelLines = wrapText(pdf, labelText, sigBox.width - 18);
-  const labelArray = Array.isArray(labelLines) ? labelLines : [labelLines];
-  const labelStartY = sigBox.y + 48;
-  pdf.text(labelArray, sigBox.x + 8, labelStartY);
+  pdf.setFontSize(12.1);
+  pdf.text(nameText, sigBox.x + sigBox.width / 2, sigBox.y + 43, {
+    align: "center",
+  });
+
+  pdf.setTextColor(0, 0, 0);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8.8);
+  pdf.text(
+    "Unit owner or Authorized Representative",
+    sigBox.x + sigBox.width / 2,
+    sigBox.y + 50,
+    {
+      align: "center",
+    },
+  );
+  pdf.text("(with SPA)", sigBox.x + sigBox.width / 2, sigBox.y + 56, {
+    align: "center",
+  });
 
   return blockHeight;
 };
@@ -408,85 +544,84 @@ export async function createGuestAuthorizationPdf({
     );
   }
 
-  const pdf = new jsPDF({ unit: "pt", format: [612, 792] });
-  const pageWidth = 612;
-  const pageHeight = 792;
-  const left = 58;
+  const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const MARGIN = 25.4;
+  const left = MARGIN;
   const bodyFont = "helvetica";
   const boldFont = "helvetica";
+  const pageContentWidth = pageWidth - MARGIN * 2;
 
   const editableSource =
     source || normalizeGuestAuthorizationSource(booking, unit, { issuedOn });
   const guestName = editableSource.guestName;
-  const tower = editableSource.tower;
-  const unitName = editableSource.unitName;
   const checkin = editableSource.checkinDate;
   const checkout = editableSource.checkoutDate;
+  const guestRows = getGuestTableRows(booking, guestName);
   const issued = new Date(editableSource.issuedOn || issuedOn || new Date());
   const dateParts = toMonthDayYear(issued);
 
   const shoreLogo = await imageData("/shore.png");
-  const signatureImage = "/name_signature.png";
+  const signatureImage = await optionalImageData("/rep_sig.png");
+  const signerName = booking?.ownerName || "REY ARJAY ROJO PATIAG";
 
-  const PAGE_MARGIN_X = 58;
-  const PAGE_MARGIN_TOP = 20;
-  const BOTTOM_MARGIN = 30;
-  const SECTION_SPACING = 12;
+  const PAGE_MARGIN_X = MARGIN;
+  const PAGE_MARGIN_TOP = MARGIN;
+  const BOTTOM_MARGIN = MARGIN;
+  const SECTION_SPACING = 5;
 
   let currentY = PAGE_MARGIN_TOP;
 
-  pdf.addImage(shoreLogo, "PNG", 50, 14, 130, 30);
-  currentY += 42;
+  pdf.addImage(shoreLogo, "PNG", 25.4, 16, 54, 16);
+  currentY += 22;
 
   pdf.setFillColor(18, 64, 106);
-  pdf.roundedRect(72, currentY + 6, 468, 30, 2, 2, "F");
+  pdf.roundedRect(MARGIN, currentY + 4, pageContentWidth, 10, 1.8, 1.8, "F");
   pdf.setTextColor(255, 255, 255);
   pdf.setFont(boldFont, "bold");
-  pdf.setFontSize(18);
-  pdf.text("GUEST AUTHORIZATION FORM", pageWidth / 2, currentY + 26, {
+  pdf.setFontSize(12.5);
+  pdf.text("GUEST AUTHORIZATION FORM", pageWidth / 2, currentY + 9.8, {
     align: "center",
   });
-  currentY += 34 + SECTION_SPACING;
+  currentY += 16 + SECTION_SPACING;
 
-  const authorizationBlock = drawMixedWeightedParagraph({
+  const unitName = editableSource.unitName || "__________";
+  const stayStart = formatAuthorizationDate(checkin) || "__________";
+  const stayEnd = formatAuthorizationDate(checkout) || "__________";
+  const authorizationText = `This is to authorize the following guest(s) to occupy and use my unit located at Tower Unit ${unitName} for the period covering from ${stayStart} to ${stayEnd}.`;
+  const authorizationBlock = drawParagraphBlock({
     pdf,
-    runs: [
-      {
-        text: "This is to authorize the following guest(s) to occupy and use my unit located at ",
-        bold: false,
-      },
-      {
-        text: `Tower Unit ${unitName || "__________"}`,
-        bold: true,
-      },
-      {
-        text: " for the period covering from ",
-        bold: false,
-      },
-      {
-        text: `${checkin || "__________"} to ${checkout || "__________"}.`,
-        bold: true,
-      },
-    ],
+    text: authorizationText,
     x: left,
-    y: currentY + 8,
-    maxWidth: 490,
-    lineHeight: 12,
-    fontSize: 9.5,
+    y: currentY + 3,
+    maxWidth: pageContentWidth,
+    lineHeight: 5.5,
+    fontSize: 12,
     color: [0, 0, 0],
   });
-  currentY += authorizationBlock.height + 14;
+  currentY += authorizationBlock.height + 6;
 
-  const guestTableX = 60;
-  const guestTableWidth = 492;
+  const checkInText = `Check-in: ${formatAuthorizationDate(checkin) || "__________"}`;
+  const checkOutText = `Check-out: ${formatAuthorizationDate(checkout) || "__________"}`;
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(11.5);
+  pdf.text(checkInText, left, currentY + 4);
+  currentY += 6;
+  pdf.text(checkOutText, left, currentY + 4);
+  currentY += 10;
+
+  const guestTableX = MARGIN + 3;
+  const guestTableWidth = pageContentWidth - 6;
   const guestTableHeight = drawGuestTable({
     pdf,
     x: guestTableX,
-    y: currentY,
+    y: currentY + 2,
     width: guestTableWidth,
-    guestName,
+    rows: guestRows,
   });
-  currentY += guestTableHeight + 18;
+  currentY += guestTableHeight + 6;
 
   const certificationText =
     "This is to certify that I have oriented my guest(s) on the existing house rules and regulations of the Condominium Corporation (including some of the most applicable house rules itemized below) and that any violations that will be committed by my guest(s) will be my liability to the Condominium Corporation.";
@@ -494,32 +629,24 @@ export async function createGuestAuthorizationPdf({
     pdf,
     text: certificationText,
     x: left,
-    y: currentY + 6,
-    maxWidth: 500,
-    lineHeight: 11.5,
-    fontSize: 9.5,
+    y: currentY + 2,
+    maxWidth: pageContentWidth,
+    lineHeight: 5.4,
+    fontSize: 11,
     color: [0, 0, 0],
   });
-  currentY += certificationBlock.height + 16;
+  currentY += certificationBlock.height + 8;
 
   const signatureSectionHeight = await drawDateAndSignatureSection({
     pdf,
     x: left,
-    y: currentY,
-    width: 492,
+    y: currentY + 4,
+    width: pageContentWidth,
     dateParts,
     signatureImage,
+    signerName,
   });
-  currentY += signatureSectionHeight + 18;
-
-  const sectionTitleY = currentY + 2;
-  pdf.setFont(boldFont, "bold");
-  pdf.setFontSize(11);
-  pdf.setTextColor(0, 0, 0);
-  pdf.text("HOUSE RULES AND REGULATIONS:", left, sectionTitleY);
-  pdf.setDrawColor(18, 64, 106);
-  pdf.line(left, sectionTitleY + 4, 520, sectionTitleY + 4);
-  currentY += 18;
+  currentY += signatureSectionHeight + 4;
 
   const houseRules = [
     "1. Unit owners, tenants and/or their guests are not allowed to house or keep pets of any kind in the project, even on temporary basis.",
@@ -528,23 +655,17 @@ export async function createGuestAuthorizationPdf({
     "4. Usage of other amenities is subject to applicable fees, except for those that are for exclusive use of registered unit owners/ residents (e.g., gym, student lounge).",
     "5. Parking accommodation will not be provided to the guests by the Condominium Corporation.",
   ];
-
-  pdf.setFont(bodyFont, "normal");
-  pdf.setFontSize(8.6);
-  let houseY = currentY;
-  for (const rule of houseRules) {
-    const wrapped = wrapText(pdf, rule, 500);
-    const lines = Array.isArray(wrapped) ? wrapped : [wrapped];
-    pdf.text(lines, 72, houseY);
-    houseY += Math.max(lines.length, 1) * 10 + 2;
-  }
-  currentY = houseY + 18;
-
-  pdf.setFont(boldFont, "bold");
-  pdf.setFontSize(11);
-  pdf.text("GUEST HANDLING POLICY AND PROCEDURE:", left, currentY);
-  pdf.line(left, currentY + 4, 520, currentY + 4);
-  currentY += 20;
+  currentY = drawPolicySection({
+    pdf,
+    title: "HOUSE RULES AND REGULATIONS:",
+    rules: houseRules,
+    x: left,
+    y: currentY + SECTION_SPACING,
+    width: pageContentWidth,
+    pageHeight,
+    bottomMargin: BOTTOM_MARGIN,
+    topMargin: PAGE_MARGIN_TOP,
+  });
 
   const guestHandlingRules = [
     "1. The Guest Authorization Form (GAF) should be filled out by the unit owner or authorized representative, issued with a Special Power of Attorney (SPA).",
@@ -556,22 +677,17 @@ export async function createGuestAuthorizationPdf({
     '7. For safety and security purposes, the residential units shall not be used as an office, recruitment agency, teaching facility of any sort, shop, manufacturing facility, boarding house, dormitory, transient or other "bed space type" establishment.',
     "8. All unit owners, tenants, and/or residents of the building, guest, building personnel, contractors and service providers are REQUIRED to follow and comply with the governing House Rules and Regulations to avoid property and personal risk as well as inconvenience as a consequence of violation/s of the provisions of the House Rules.",
   ];
-
-  pdf.setFont(bodyFont, "normal");
-  pdf.setFontSize(8.6);
-  let policyY = currentY;
-  for (const rule of guestHandlingRules) {
-    const wrapped = wrapText(pdf, rule, 500);
-    const lines = Array.isArray(wrapped) ? wrapped : [wrapped];
-    pdf.text(lines, 72, policyY);
-    policyY += Math.max(lines.length, 1) * 10 + 2;
-  }
-
-  if (policyY > pageHeight - BOTTOM_MARGIN) {
-    const overflowAmount = policyY - (pageHeight - BOTTOM_MARGIN);
-    const shrinkRatio = Math.max(0.82, 1 - overflowAmount / 220);
-    pdf.setFontSize(8.6 * shrinkRatio);
-  }
+  drawPolicySection({
+    pdf,
+    title: "GUEST HANDLING POLICY AND PROCEDURE:",
+    rules: guestHandlingRules,
+    x: left,
+    y: currentY + SECTION_SPACING,
+    width: pageContentWidth,
+    pageHeight,
+    bottomMargin: BOTTOM_MARGIN,
+    topMargin: PAGE_MARGIN_TOP,
+  });
 
   return {
     bytes: new Uint8Array(pdf.output("arraybuffer")),

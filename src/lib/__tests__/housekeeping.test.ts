@@ -248,9 +248,9 @@ describe("nextHousekeepingStatus", () => {
 });
 
 describe("canAccessResource", () => {
-  it("denies viewers but allows staff and admin", () => {
+  it("allows viewers to read supported resources but not housekeeping", () => {
     expect(canAccessResource("viewer", "housekeeping")).toBe(false);
-    expect(canAccessResource("viewer", "reminders")).toBe(false);
+    expect(canAccessResource("viewer", "reminders")).toBe(true);
     expect(canAccessResource("staff", "housekeeping")).toBe(true);
     expect(canAccessResource("admin", "housekeeping")).toBe(true);
     expect(canAccessResource(undefined, "housekeeping")).toBe(false);

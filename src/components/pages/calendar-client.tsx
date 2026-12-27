@@ -91,6 +91,7 @@ import {
   type BookingSourceLabel,
 } from "@/lib/booking-source";
 import { getBookingNights } from "@/lib/agent-commission";
+import { sortUnitsByRequestedOrder } from "@/lib/official-units";
 
 const unitColors = [
   "#2563EB",
@@ -369,6 +370,13 @@ const displayGuestName = (booking: any) => {
 const getUnitLabel = (unit: any) =>
   unit?.name || unit?.unitNumber || unit?.unitName || "Unnamed unit";
 
+// Units merged from OFFICIAL_UNITS are calendar placeholders only; they do
+// not have corresponding Firestore documents and cannot be booked.
+const isPersistedUnit = (unit: any) => {
+  const id = String(unit?.id || "").trim();
+  return Boolean(id) && !id.toLowerCase().startsWith("official-");
+};
+
 const toComparableUnitValues = (unit: any) =>
   [unit?.id, unit?.unitNumber, unit?.name]
     .filter(Boolean)
@@ -628,15 +636,7 @@ export default function CalendarClient() {
         ? (units as any[])
         : (units as any[]).filter((unit) => String(unit.id) === unitFilter)) ||
       [];
-    return [...resolvedUnits].sort((left, right) => {
-      const leftLabel = String(
-        left?.unitNumber || left?.name || left?.id || "",
-      );
-      const rightLabel = String(
-        right?.unitNumber || right?.name || right?.id || "",
-      );
-      return leftLabel.localeCompare(rightLabel);
-    });
+    return sortUnitsByRequestedOrder(resolvedUnits);
   }, [units, unitFilter]);
 
   const handleToday = useCallback(() => {
@@ -701,15 +701,7 @@ export default function CalendarClient() {
 
   const unitColorMap = useMemo(() => {
     const map = new Map<string, string>();
-    const sortedUnits = [...(units as any[])].sort((left, right) => {
-      const leftLabel = String(
-        left?.unitNumber || left?.name || left?.id || "",
-      );
-      const rightLabel = String(
-        right?.unitNumber || right?.name || right?.id || "",
-      );
-      return leftLabel.localeCompare(rightLabel);
-    });
+    const sortedUnits = sortUnitsByRequestedOrder(units as any[]);
 
     sortedUnits.forEach((unit, index) => {
       const fallbackColor = `hsl(${(index * 67) % 360} 68% 50%)`;
@@ -935,6 +927,7 @@ export default function CalendarClient() {
       { unit: any; total: number; booked: number; blocked: number }
     >();
     for (const unit of displayUnits) {
+      if (!isPersistedUnit(unit)) continue;
       const unitId = String(unit.id);
       const entry = {
         unit,
@@ -1763,6 +1756,7 @@ export default function CalendarClient() {
       const blockUnit = displayUnits.find(
         (unit) => String(unit.id) === cell.unitId,
       );
+      if (!isPersistedUnit(blockUnit)) return;
       if (blockUnit && isCalendarBlockedCell(blockUnit, cell.date)) return;
       const { availableCells, blockedCells } = buildCellsBetween(cell, cell);
       const isAlreadySelected = selectedCellKeys.has(cellKey(cell));
@@ -1800,6 +1794,10 @@ export default function CalendarClient() {
 
   const handleToggleSelection = useCallback(
     (cell: CalendarCell) => {
+      const unit = (units as any[]).find(
+        (item) => String(item.id) === cell.unitId,
+      );
+      if (!isPersistedUnit(unit)) return;
       const cellKeyStr = cellKey(cell);
       const alreadySelected = selection.some(
         (currentCell) => cellKey(currentCell) === cellKeyStr,
@@ -1812,7 +1810,7 @@ export default function CalendarClient() {
       setOperationsBooking(null);
       setDetailsBooking(null);
     },
-    [selection],
+    [selection, units],
   );
 
   const handleSaveSelection = async (
@@ -1836,6 +1834,21 @@ export default function CalendarClient() {
         nights: getBookingNights(checkinDate, checkoutDate),
       };
     });
+    // mergeOfficialUnits adds display-only rows when a Firestore unit is
+    // missing. Their synthetic IDs are useful for the calendar, but are not
+    // document IDs and cannot be used to create a booking.
+    const hasUnpersistedUnit = proposedRanges.some(
+      ({ unit }) => !isPersistedUnit(unit),
+    );
+    if (hasUnpersistedUnit) {
+      toast({
+        variant: "destructive",
+        title: "Unit is not available for booking",
+        description:
+          "This unit has not been saved to the property records yet. Save the unit first, then try again.",
+      });
+      return;
+    }
     if (proposedRanges.some((range) => range.nights <= 0)) {
       toast({
         variant: "destructive",
@@ -2568,55 +2581,26 @@ export default function CalendarClient() {
                       Unit Legend
                     </div>
                   </div>
-                  {(() => {
-                    const groupedUnits = new Map<string, typeof displayUnits>();
-                    displayUnits.forEach((unit) => {
-                      const type = (unit.type || "UNIT").toLowerCase();
-                      const category = type.includes("park")
-                        ? "Parking Units"
-                        : "Residential Units";
-                      if (!groupedUnits.has(category))
-                        groupedUnits.set(category, []);
-                      groupedUnits.get(category)!.push(unit);
-                    });
-                    const categories = Array.from(groupedUnits.entries());
-                    return (
-                      <div className="flex flex-col gap-2">
-                        {categories.map(([category, categoryUnits]) => (
-                          <div key={category}>
-                            <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.24em] text-[hsl(var(--text-secondary))]">
-                              {category}
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {categoryUnits.map((unit) => {
-                                const unitColor =
-                                  unitColorMap.get(String(unit.id)) ||
-                                  "#94a3b8";
-                                const unitLabel =
-                                  unit.unitNumber ||
-                                  unit.name ||
-                                  "Unnamed Unit";
-                                return (
-                                  <div
-                                    key={`legend-${unit.id}`}
-                                    className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[hsl(var(--bg-surface))] px-2 py-0.5 text-[11px] font-semibold text-[hsl(var(--text-primary))]"
-                                  >
-                                    <span
-                                      className="h-2.5 w-2.5 rounded-full"
-                                      style={{ backgroundColor: unitColor }}
-                                    />
-                                    <span className="truncate">
-                                      {unitLabel}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                  <div className="flex flex-wrap gap-1.5">
+                    {sortUnitsByRequestedOrder(displayUnits).map((unit) => {
+                      const unitColor =
+                        unitColorMap.get(String(unit.id)) || "#94a3b8";
+                      const unitLabel =
+                        unit.unitNumber || unit.name || "Unnamed Unit";
+                      return (
+                        <div
+                          key={`legend-${unit.id}`}
+                          className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[hsl(var(--bg-surface))] px-2 py-0.5 text-[11px] font-semibold text-[hsl(var(--text-primary))]"
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: unitColor }}
+                          />
+                          <span className="truncate">{unitLabel}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -2748,6 +2732,7 @@ export default function CalendarClient() {
                               day,
                             );
                             const isBooked = Boolean(bookingForCell);
+                            const isUnitBookable = isPersistedUnit(unit);
                             const pillStatus = isBooked
                               ? getPillStatus(bookingForCell)
                               : null;
@@ -2820,12 +2805,20 @@ export default function CalendarClient() {
                                 <TooltipTrigger asChild>
                                   <div
                                     role="button"
-                                    tabIndex={0}
+                                    tabIndex={!isBooked && !isUnitBookable ? -1 : 0}
+                                    aria-disabled={!isBooked && !isUnitBookable}
+                                    title={
+                                      !isBooked && !isUnitBookable
+                                        ? "This unit is not saved in property records and cannot be booked."
+                                        : undefined
+                                    }
                                     className={cn(
                                       "relative flex shrink-0 items-start justify-center border-r border-[var(--border)] p-0.5 text-left transition-all duration-150",
                                       isBooked
                                         ? "cursor-pointer hover:bg-[hsl(var(--secondary))]"
-                                        : "cursor-crosshair hover:bg-[hsl(var(--secondary))]",
+                                        : isUnitBookable
+                                          ? "cursor-crosshair hover:bg-[hsl(var(--secondary))]"
+                                          : "cursor-not-allowed opacity-50",
                                       isSelected &&
                                         "bg-orange-50 border-orange-300",
                                       isInInquiryRange &&
@@ -2843,6 +2836,10 @@ export default function CalendarClient() {
                                       if (isInquiryMode) {
                                         event.preventDefault();
                                         handleInquiryDateSelect(dateStr);
+                                        return;
+                                      }
+                                      if (!isBooked && !isUnitBookable) {
+                                        event.preventDefault();
                                         return;
                                       }
                                       if (!isBooked) {
@@ -2886,6 +2883,7 @@ export default function CalendarClient() {
                                           handleInquiryDateSelect(dateStr);
                                           return;
                                         }
+                                        if (!isUnitBookable) return;
                                         if (isBooked) {
                                           clearSelection();
                                           setOperationsBooking(bookingForCell);
@@ -2896,7 +2894,11 @@ export default function CalendarClient() {
                                       }
                                     }}
                                     onMouseEnter={() => {
-                                      if (isInquiryMode || !dragAnchor) return;
+                                      if (
+                                        isInquiryMode ||
+                                        !isUnitBookable ||
+                                        !dragAnchor
+                                      ) return;
                                       const currentDragTargetKey = dragTarget
                                         ? cellKey(dragTarget)
                                         : null;
@@ -2917,6 +2919,7 @@ export default function CalendarClient() {
                                       event.preventDefault();
                                       clearSelection();
                                       setOperationsBooking(bookingForCell);
+                                      setDetailsBooking(bookingForCell);
                                     }}
                                   >
                                     {isSelected ? (
